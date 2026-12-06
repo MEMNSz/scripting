@@ -8,6 +8,7 @@
 <br />
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-619CF5?style=flat-square&logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-12%2B-619CF5?style=flat-square&logo=apple&logoColor=white)
 ![Local First](https://img.shields.io/badge/Local--first-8174E6?style=flat-square)
 ![Colaboración](https://img.shields.io/badge/Colaboración-En%20vivo-382B88?style=flat-square)
 ![Licencia](https://img.shields.io/badge/Licencia-MIT-E2A74B?style=flat-square)
@@ -16,6 +17,9 @@
 
 <a href="https://github.com/MEMNSz/scripting/releases/latest">
   <img src="https://img.shields.io/badge/DESCARGAR%20PARA%20WINDOWS-619CF5?style=for-the-badge&logo=windows&logoColor=white" alt="Descargar para Windows" />
+</a>
+<a href="#macos">
+  <img src="https://img.shields.io/badge/INSTALAR%20EN%20MACOS-619CF5?style=for-the-badge&logo=apple&logoColor=white" alt="Instalar en macOS" />
 </a>
 
 <br /><br />
@@ -188,7 +192,7 @@ Tus manuscritos permanecen en tu computadora. Podés trabajar sin conexión a in
 | :--- | :--- | :--- |
 | Archivos en tu computadora. | Escritura sin conexión. | Infraestructura colaborativa propia. |
 
-Los proyectos se almacenan en `Documentos\Guiones`.
+Los proyectos se almacenan en `Documentos\Guiones` (en macOS, `Documents/Guiones`).
 
 Actualizar o desinstalar Scripting no elimina tus manuscritos.
 
@@ -259,7 +263,9 @@ graph TD
 
 ## Instalación
 
-**Requisitos:** Windows 10 o Windows 11.
+**Requisitos:** Windows 10 o Windows 11, o macOS 12 o superior.
+
+### Windows
 
 1. Descargá el instalador desde [GitHub Releases](https://github.com/MEMNSz/scripting/releases/latest).
 2. Ejecutá el instalador y seguí las instrucciones.
@@ -267,12 +273,23 @@ graph TD
 
 No requiere permisos de administrador.
 
+### macOS
+
+1. Instalá las herramientas de línea de comandos de Apple: `xcode-select --install`.
+2. Descargá el código: `git clone https://github.com/MEMNSz/scripting.git`.
+3. Armá la aplicación: `cd scripting && ./macos/armar.sh`.
+4. Abrí `Scripting.app` y creá tu primer proyecto.
+
+La ventana usa la transparencia nativa de macOS. Para exportar a PDF se usa Chrome, Edge o Brave si están instalados; si no, el motor de Safari (WebKit).
+
+Si preferís no compilarla, `./Scripting.command` abre Scripting en tu navegador.
+
 ### Actualizaciones
 
 Scripting incorpora un sistema de actualizaciones integrado. Cuando se publica una nueva versión, puede descargarse e instalarse desde la propia aplicación.
 
 > [!NOTE]
-> El instalador no cuenta actualmente con firma digital. Windows SmartScreen puede mostrar una advertencia durante la instalación.
+> El instalador no cuenta actualmente con firma digital. Windows SmartScreen puede mostrar una advertencia durante la instalación. En macOS, `Scripting.app` se compila en tu equipo y no está firmada ni notarizada.
 
 ---
 
