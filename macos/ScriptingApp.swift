@@ -53,6 +53,10 @@ let bridgeJS = """
     return r && (e.target === r || e.target.closest(".status")); };
   addEventListener("mousedown", e => { if (e.button === 0 && e.detail === 1 && dragZone(e)) post("drag"); }, true);
   addEventListener("dblclick", e => { if (dragZone(e)) post("max"); }, true);
+  // en macOS los botones son los nativos (semáforo, a la izquierda): se oculta winctl y se deja lugar en la barra
+  const st = document.createElement("style");
+  st.textContent = "#winctl{display:none!important}html.glass .tabrow{padding-left:80px!important;padding-right:14px!important}";
+  document.documentElement.appendChild(st);
   document.documentElement.classList.add("glass");
 })();
 """
@@ -83,7 +87,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // sin barra de título: la barra de pestañas de la página hace de título (igual que en Windows)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].forEach { window.standardWindowButton($0)?.isHidden = true }
         // translúcida: blur nativo detrás de la página
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -98,10 +101,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         blur.addSubview(web)
         titleObs = web.observe(\.title) { [weak self] w, _ in if let t = w.title, !t.isEmpty { self?.window.title = t } }
         NotificationCenter.default.addObserver(self, selector: #selector(sendState), name: NSWindow.didResizeNotification, object: window)
+        for n in [NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didEndLiveResizeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(placeTrafficLights), name: n, object: window)
+        }
         if let s = NSScreen.main?.visibleFrame { window.setFrame(NSRect(x: s.minX, y: s.minY, width: min(size.width, s.width), height: min(size.height, s.height)), display: false) }
         window.center()
         window.setFrameAutosaveName("ScriptingMain")
         window.makeKeyAndOrderFront(nil)
+        placeTrafficLights()
         NSApp.activate(ignoringOtherApps: true)
         startServerAndLoad()
     }
@@ -135,6 +142,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "drag": if let e = NSApp.currentEvent { window.performDrag(with: e) }
         default: break
         }
+    }
+    // centra el semáforo en la barra de pestañas (42 px de alto)
+    @objc func placeTrafficLights() {
+        guard !window.styleMask.contains(.fullScreen), let bar = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
+        let h: CGFloat = 42
+        bar.setFrameSize(NSSize(width: bar.frame.width, height: h))
+        bar.setFrameOrigin(NSPoint(x: 0, y: window.frame.height - h))
     }
     @objc func sendState() {
         let maxed = window.isZoomed || window.styleMask.contains(.fullScreen)
