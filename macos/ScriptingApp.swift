@@ -35,25 +35,69 @@ func alert(_ title: String, _ text: String) {
     let a = NSAlert(); a.messageText = title; a.informativeText = text; a.runModal()
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+// Puente que imita window.chrome.webview (WebView2): la página lo detecta y activa el modo "glass",
+// los botones propios de la ventana y la barra de pestañas como zona para arrastrar.
+let bridgeJS = """
+(function(){
+  if (window.chrome && window.chrome.webview) return;
+  const L = [];
+  const post = m => window.webkit.messageHandlers.host.postMessage(String(m));
+  window.chrome = window.chrome || {};
+  window.chrome.webview = {
+    postMessage: post,
+    addEventListener: (t, f) => { if (t === "message") L.push(f); },
+    removeEventListener: (t, f) => { const i = L.indexOf(f); if (i >= 0) L.splice(i, 1); }
+  };
+  window.__hostMsg = d => L.forEach(f => f({data: d}));
+  const dragZone = e => { const r = e.target.closest && e.target.closest(".tabrow");
+    return r && (e.target === r || e.target.closest(".status")); };
+  addEventListener("mousedown", e => { if (e.button === 0 && e.detail === 1 && dragZone(e)) post("drag"); }, true);
+  addEventListener("dblclick", e => { if (dragZone(e)) post("max"); }, true);
+  document.documentElement.classList.add("glass");
+})();
+"""
+
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var web: WKWebView!
     var server: Process?
     var retried = false
+    var titleObs: NSKeyValueObservation?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenu()
         let cfg = WKWebViewConfiguration()
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
+        cfg.userContentController.addUserScript(WKUserScript(source: bridgeJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController.add(self, name: "host")
         web = WKWebView(frame: .zero, configuration: cfg)
+        web.setValue(false, forKey: "drawsBackground")      // fondo transparente: se ve el blur de macOS detrás
+        web.underPageBackgroundColor = .clear
         web.navigationDelegate = self
         web.uiDelegate = self
         let size = NSSize(width: 1600, height: 950)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Scripting"
-        window.contentView = web
         window.isReleasedWhenClosed = false
+        // sin barra de título: la barra de pestañas de la página hace de título (igual que en Windows)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].forEach { window.standardWindowButton($0)?.isHidden = true }
+        // translúcida: blur nativo detrás de la página
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = NSAppearance(named: .darkAqua)
+        let blur = NSVisualEffectView()
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        window.contentView = blur
+        web.frame = blur.bounds
+        web.autoresizingMask = [.width, .height]
+        blur.addSubview(web)
+        titleObs = web.observe(\.title) { [weak self] w, _ in if let t = w.title, !t.isEmpty { self?.window.title = t } }
+        NotificationCenter.default.addObserver(self, selector: #selector(sendState), name: NSWindow.didResizeNotification, object: window)
         if let s = NSScreen.main?.visibleFrame { window.setFrame(NSRect(x: s.minX, y: s.minY, width: min(size.width, s.width), height: min(size.height, s.height)), display: false) }
         window.center()
         window.setFrameAutosaveName("ScriptingMain")
@@ -79,6 +123,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             if portOpen() { t.invalidate(); self.web.load(URLRequest(url: pageURL)) }
             else if tries > 80 { t.invalidate(); alert("El servidor no arrancó", "Probá abrir Scripting.command desde la Terminal para ver el error.") }
         }
+    }
+
+    // ---- mensajes de la página (min / max / close / state / drag)
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        switch m.body as? String ?? "" {
+        case "min": window.miniaturize(nil)
+        case "max": window.zoom(nil)
+        case "close": window.close()
+        case "state": sendState()
+        case "drag": if let e = NSApp.currentEvent { window.performDrag(with: e) }
+        default: break
+        }
+    }
+    @objc func sendState() {
+        let maxed = window.isZoomed || window.styleMask.contains(.fullScreen)
+        web.evaluateJavaScript("window.__hostMsg && window.__hostMsg('\(maxed ? "max" : "normal")')", completionHandler: nil)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
