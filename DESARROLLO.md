@@ -25,3 +25,12 @@ La app actualiza los archivos de este repositorio. No toca `python\`, `voces\` n
 - `python\`: Python 3.13 embebible con `edge-tts` y `piper-tts` en `Lib\site-packages` (y `Lib\site-packages` + `import site` en `python313._pth`);
 - `exe\`: Scripting compilado (`dotnet build -c Release -o <armado>\exe` en `ventana\`);
 - `herramientas\InnoSetup\ISCC.exe`.
+
+## macOS
+
+`macos/armar.sh` compila (con las Command Line Tools, `xcode-select --install`) dos cosas:
+
+- `Scripting.app`: la ventana propia, equivalente a `ventana\Program.cs` (WKWebView). Levanta `server.py` si no está corriendo y lo apaga al salir. Tiene que quedar en la carpeta del repositorio.
+- `macos/bin/html2pdf`: arma el PDF con WebKit cuando no hay Chrome, Edge ni Brave. Con Chrome o Edge se usa el navegador, que respeta mejor `@page` (números de página y encabezados).
+
+Para probar sin compilar: `./Scripting.command` (abre en el navegador).

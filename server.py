@@ -49,6 +49,24 @@ def chromium_candidates():
             if (p := shutil.which(n))]
 
 
+def webkit_pdf_helper():
+    """macOS sin Chrome/Edge/Brave: arma el PDF con WebKit (el motor de Safari) usando macos/html2pdf.swift."""
+    if not IS_MAC:
+        return None
+    exe, src = APP_DIR / "macos" / "bin" / "html2pdf", APP_DIR / "macos" / "html2pdf.swift"
+    if exe.exists():
+        return str(exe)
+    if src.exists() and shutil.which("swiftc"):  # primera vez: compilar (~40 s). macos/armar.sh lo deja listo de antemano
+        try:
+            exe.parent.mkdir(parents=True, exist_ok=True)
+            r = subprocess.run(["swiftc", "-O", "-swift-version", "5", str(src), "-o", str(exe)], capture_output=True, timeout=240)
+            if r.returncode == 0:
+                return str(exe)
+        except Exception:
+            pass
+    return None
+
+
 def reveal(path):
     """Muestra el archivo en el Explorador (Windows) o en el Finder (Mac)."""
     try:
@@ -625,8 +643,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not name.lower().endswith(".pdf") or not 0 < n <= 20_000_000:
                 return self._json({"error": "nombre o tamaño no válido"}, 400)
             edge = find_browser()
-            if not edge:
-                return self._json({"error": "no encontré Chrome, Edge ni Brave para armar el PDF"}, 500)
+            helper = None if edge else webkit_pdf_helper()
+            if not edge and not helper:
+                return self._json({"error": "no encontré Chrome, Edge ni Brave, ni pude armar el PDF con Safari (WebKit). En Mac corré macos/armar.sh"}, 500)
             import tempfile
             tmp = Path(tempfile.mkdtemp(prefix="scripting-pdf-"))
             src = tmp / "libro.html"
@@ -639,9 +658,14 @@ class Handler(SimpleHTTPRequestHandler):
                 out.mkdir(parents=True, exist_ok=True)
                 dst = out / name
             try:
-                subprocess.run([edge, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run",
-                                f"--user-data-dir={tmp / 'perfil'}", f"--print-to-pdf={dst}", src.as_uri()],
-                               timeout=90, capture_output=True)
+                if edge:
+                    subprocess.run([edge, "--headless", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run",
+                                    f"--user-data-dir={tmp / 'perfil'}", f"--print-to-pdf={dst}", src.as_uri()],
+                                   timeout=90, capture_output=True)
+                else:
+                    head = src.read_text(encoding="utf-8", errors="ignore")[:200000]
+                    paper = "a4" if re.search(r"size:\s*(A4|210mm)", head, re.I) else "letter"
+                    subprocess.run([helper, str(src), str(dst), paper], timeout=90, capture_output=True)
             except Exception as e:
                 return self._json({"error": f"El navegador no pudo armar el PDF: {e}"}, 500)
             finally:

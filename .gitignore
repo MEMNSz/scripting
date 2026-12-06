@@ -28,3 +28,7 @@ voces/*.part
 
 # Lanzador con el nombre viejo (solo local)
 Trelby.bat
+
+# macOS: app y helpers compilados (se arman con macos/armar.sh)
+Scripting.app/
+macos/bin/
