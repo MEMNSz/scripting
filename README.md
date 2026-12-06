@@ -8,7 +8,7 @@
 <br />
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-619CF5?style=flat-square&logo=windows&logoColor=white)
-![macOS](https://img.shields.io/badge/macOS-12%2B-619CF5?style=flat-square&logo=apple&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-13%2B-619CF5?style=flat-square&logo=apple&logoColor=white)
 ![Local First](https://img.shields.io/badge/Local--first-8174E6?style=flat-square)
 ![Colaboración](https://img.shields.io/badge/Colaboración-En%20vivo-382B88?style=flat-square)
 ![Licencia](https://img.shields.io/badge/Licencia-MIT-E2A74B?style=flat-square)
@@ -263,7 +263,7 @@ graph TD
 
 ## Instalación
 
-**Requisitos:** Windows 10 o Windows 11, o macOS 12 o superior.
+**Requisitos:** Windows 10 o Windows 11, o macOS 13 o superior.
 
 ### Windows
 
@@ -283,6 +283,8 @@ No requiere permisos de administrador.
 La ventana usa la transparencia nativa de macOS. Para exportar a PDF se usa Chrome, Edge o Brave si están instalados; si no, el motor de Safari (WebKit).
 
 Si preferís no compilarla, `./Scripting.command` abre Scripting en tu navegador.
+
+Para armar el instalador (`.dmg`, Intel y Apple Silicon): `./macos/armar.sh --dmg`.
 
 ### Actualizaciones
 

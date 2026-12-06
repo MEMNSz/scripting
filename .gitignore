@@ -32,3 +32,4 @@ Trelby.bat
 # macOS: app y helpers compilados (se arman con macos/armar.sh)
 Scripting.app/
 macos/bin/
+dist/

@@ -24,6 +24,8 @@ from urllib.parse import parse_qs, urlparse
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("SCRIPTING_PORT", "5170"))  # variable solo para pruebas
 APP_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("SCRIPTING_DATA") or APP_DIR)   # empaquetada (.app): voces y copias van a la carpeta del usuario
+BUNDLED = bool(os.environ.get("SCRIPTING_BUNDLED"))
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 
@@ -96,7 +98,7 @@ last_ping = time.time()
 # ---------------- actualizaciones (GitHub Releases) ----------------
 UPDATE_REPO = "MEMNSz/scripting"
 UPDATE_API = os.environ.get("SCRIPTING_UPDATE_API", "https://api.github.com")  # variable solo para pruebas
-UPDATES_DIR = APP_DIR / ".actualizaciones"   # copias de lo que reemplaza cada actualización
+UPDATES_DIR = DATA_DIR / ".actualizaciones"   # copias de lo que reemplaza cada actualización
 UPDATE_SKIP = {".git", ".venv", "voces", ".actualizaciones", "__pycache__", "instalador", "python"}
 _upd = {"t": 0.0, "data": None}
 
@@ -124,7 +126,7 @@ def update_check(force=False):
     if not force and _upd["data"] and time.time() - _upd["t"] < 1800:
         return _upd["data"]
     import urllib.error
-    cur, dev = app_version(), (APP_DIR / ".git").exists()
+    cur, dev = app_version(), ((APP_DIR / ".git").exists() or BUNDLED)   # empaquetada: se actualiza con un .dmg nuevo
     try:
         rel = json.loads(gh_get(f"/repos/{UPDATE_REPO}/releases/latest"))
     except urllib.error.HTTPError as e:
@@ -201,7 +203,7 @@ import hashlib
 import io
 import wave
 
-VOICES_DIR = APP_DIR / "voces"
+VOICES_DIR = DATA_DIR / "voces"
 if IS_WIN:
     TTS_CACHE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Trelby-HTML" / "tts-cache"
 elif IS_MAC:

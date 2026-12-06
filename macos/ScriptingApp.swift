@@ -20,7 +20,14 @@ func portOpen() -> Bool {
     return r == 0
 }
 
+func bundledAppDir() -> URL? {
+    guard let r = Bundle.main.resourceURL?.appendingPathComponent("app"),
+          FileManager.default.fileExists(atPath: r.appendingPathComponent("server.py").path) else { return nil }
+    return r
+}
+
 func findAppDir() -> URL? {
+    if let b = bundledAppDir() { return b }
     var c = [Bundle.main.bundleURL.deletingLastPathComponent()]
     if let p = Bundle.main.object(forInfoDictionaryKey: "ScriptingDir") as? String { c.append(URL(fileURLWithPath: p)) }
     return c.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("server.py").path) }
@@ -121,6 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             p.executableURL = URL(fileURLWithPath: py)
             p.arguments = ["server.py", "--no-window"]
             p.currentDirectoryURL = dir
+            if bundledAppDir() != nil {   // .app autocontenida: datos del usuario fuera del paquete
+                let data = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Scripting")
+                try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+                var env = ProcessInfo.processInfo.environment
+                env["SCRIPTING_BUNDLED"] = "1"; env["SCRIPTING_DATA"] = data.path
+                p.environment = env
+            }
             p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
             do { try p.run(); server = p } catch { return alert("No pude iniciar el servidor", "\(error)") }
         }

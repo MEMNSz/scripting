@@ -34,3 +34,7 @@ La app actualiza los archivos de este repositorio. No toca `python\`, `voces\` n
 - `macos/bin/html2pdf`: arma el PDF con WebKit cuando no hay Chrome, Edge ni Brave. Con Chrome o Edge se usa el navegador, que respeta mejor `@page` (números de página y encabezados).
 
 Para probar sin compilar: `./Scripting.command` (abre en el navegador).
+
+### Instalador `.dmg`
+
+`./macos/armar.sh --dmg` deja `dist/Scripting-<versión>-macOS.dmg`: la app lleva dentro el código (`Contents/Resources/app`), es universal (Intel + Apple Silicon, macOS 13+) y está firmada ad-hoc. Empaquetada, guarda las voces en `~/Library/Application Support/Scripting` y no se actualiza sola: se publica un `.dmg` nuevo. Necesita Python 3 en el equipo (viene con las Command Line Tools). Para publicarlo, adjuntar el `.dmg` a la *Release* junto con el instalador de Windows.
