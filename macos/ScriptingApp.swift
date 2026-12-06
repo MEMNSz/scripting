@@ -148,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard !window.styleMask.contains(.fullScreen), let bar = window.standardWindowButton(.closeButton)?.superview?.superview else { return }
         let h: CGFloat = 42
         bar.setFrameSize(NSSize(width: bar.frame.width, height: h))
-        bar.setFrameOrigin(NSPoint(x: 0, y: window.frame.height - h))
+        bar.setFrameOrigin(NSPoint(x: 0, y: window.frame.height - h + 4.5))  // +4.5: sube el semáforo al centro de los íconos
     }
     @objc func sendState() {
         let maxed = window.isZoomed || window.styleMask.contains(.fullScreen)
