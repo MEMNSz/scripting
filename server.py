@@ -1,8 +1,8 @@
 """Servidor local de Scripting (editor de guiones y novelas).
 
 Liviano, solo librería estándar. Escucha únicamente en 127.0.0.1, sirve la
-interfaz y lee/escribe guiones .fountain dentro de Documents\\Guiones.
-Abre la app en su propia ventana (Edge/Chrome en modo --app) y se apaga solo
+interfaz y lee/escribe guiones .fountain dentro de Documents/Guiones (Windows y macOS).
+Abre la app en su propia ventana (Edge/Chrome/Brave en modo --app) y se apaga solo
 cuando la ventana lleva un rato cerrada.
 """
 
@@ -24,6 +24,42 @@ from urllib.parse import parse_qs, urlparse
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("SCRIPTING_PORT", "5170"))  # variable solo para pruebas
 APP_DIR = Path(__file__).resolve().parent
+IS_WIN = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+
+
+def chromium_candidates():
+    """Navegadores con modo --app (Edge, Chrome, Brave, Chromium), el primero que exista se usa."""
+    if IS_WIN:
+        ev = os.path.expandvars
+        return [
+            ev(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+            ev(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+            ev(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+            ev(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
+        ]
+    if IS_MAC:
+        out = []
+        for base in ("/Applications", str(Path.home() / "Applications")):
+            for app, exe in (("Google Chrome", "Google Chrome"), ("Microsoft Edge", "Microsoft Edge"),
+                             ("Brave Browser", "Brave Browser"), ("Chromium", "Chromium")):
+                out.append(f"{base}/{app}.app/Contents/MacOS/{exe}")
+        return out
+    return [p for n in ("google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave-browser")
+            if (p := shutil.which(n))]
+
+
+def reveal(path):
+    """Muestra el archivo en el Explorador (Windows) o en el Finder (Mac)."""
+    try:
+        if IS_WIN:
+            subprocess.Popen(f'explorer.exe /select,"{path}"')
+        elif IS_MAC:
+            subprocess.Popen(["open", "-R", str(path)])
+        else:
+            subprocess.Popen(["xdg-open", str(Path(path).parent)])
+    except Exception:
+        pass
 SCRIPTS = Path.home() / "Documents" / "Guiones"
 VERSIONS = SCRIPTS / ".versiones"
 IDLE_EXIT = 90  # segundos sin noticias de la ventana -> se apaga
@@ -133,9 +169,10 @@ def restart_soon():
     """Relanza el servidor (ya con el código nuevo) y cierra este."""
     def go():
         time.sleep(0.8)
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        extra = ({"creationflags": getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+                 if IS_WIN else {"start_new_session": True})
         subprocess.Popen([sys.executable, str(APP_DIR / "server.py"), "--no-window", "--wait-port"],
-                         cwd=str(APP_DIR), creationflags=flags, close_fds=True)
+                         cwd=str(APP_DIR), close_fds=True, **extra)
         os._exit(0)
     threading.Thread(target=go, daemon=True).start()
 
@@ -147,7 +184,12 @@ import io
 import wave
 
 VOICES_DIR = APP_DIR / "voces"
-TTS_CACHE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Trelby-HTML" / "tts-cache"
+if IS_WIN:
+    TTS_CACHE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Trelby-HTML" / "tts-cache"
+elif IS_MAC:
+    TTS_CACHE = Path.home() / "Library" / "Caches" / "Trelby-HTML" / "tts-cache"
+else:
+    TTS_CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "Trelby-HTML" / "tts-cache"
 PIPER_INFO = {  # nombre y género de las voces bajadas
     "es_AR-daniela-high": ("Daniela", "F"), "es_MX-ald-medium": ("Ald", "M"),
     "en_US-lessac-medium": ("Lessac", "F"), "en_US-ryan-medium": ("Ryan", "M"),
@@ -574,7 +616,7 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:
                 return self._json({"error": "ruta no válida"}, 400)
             if p.exists():
-                subprocess.Popen(f'explorer.exe /select,"{p}"')
+                reveal(p)
             return self._json({"ok": p.exists()})
         if url.path == "/api/pdf":
             # PDF de novela: Edge en segundo plano imprime el HTML que arma la app (sin cuadro de impresión ni encabezados del navegador)
@@ -582,9 +624,9 @@ class Handler(SimpleHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", "0"))
             if not name.lower().endswith(".pdf") or not 0 < n <= 20_000_000:
                 return self._json({"error": "nombre o tamaño no válido"}, 400)
-            edge = next((p for p in (os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"), os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe")) if os.path.exists(p)), None)
+            edge = find_browser()
             if not edge:
-                return self._json({"error": "no encontré Microsoft Edge para armar el PDF"}, 500)
+                return self._json({"error": "no encontré Chrome, Edge ni Brave para armar el PDF"}, 500)
             import tempfile
             tmp = Path(tempfile.mkdtemp(prefix="scripting-pdf-"))
             src = tmp / "libro.html"
@@ -601,11 +643,11 @@ class Handler(SimpleHTTPRequestHandler):
                                 f"--user-data-dir={tmp / 'perfil'}", f"--print-to-pdf={dst}", src.as_uri()],
                                timeout=90, capture_output=True)
             except Exception as e:
-                return self._json({"error": f"Edge no pudo armar el PDF: {e}"}, 500)
+                return self._json({"error": f"El navegador no pudo armar el PDF: {e}"}, 500)
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
             if not dst.exists() or dst.stat().st_size < 500:
-                return self._json({"error": "Edge no generó el PDF"}, 500)
+                return self._json({"error": "El navegador no generó el PDF"}, 500)
             if raw:
                 data = dst.read_bytes()
                 dst.unlink(missing_ok=True)
@@ -616,10 +658,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.wfile.write(data)
                 return
             if q.get("open", [""])[0] == "1":
-                try:
-                    subprocess.Popen(f'explorer.exe /select,"{dst}"')
-                except Exception:
-                    pass
+                reveal(dst)
             return self._json({"ok": True, "path": str(dst)})
         if url.path == "/api/export":
             # archivos exportados (Word, EPUB) en Documents\Guiones\Exportados
@@ -632,10 +671,7 @@ class Handler(SimpleHTTPRequestHandler):
             p = out / name
             p.write_bytes(self.rfile.read(n))
             if q.get("open", [""])[0] == "1":
-                try:
-                    subprocess.Popen(f'explorer.exe /select,"{p}"')
-                except Exception:
-                    pass
+                reveal(p)
             return self._json({"ok": True, "path": str(p)})
         if url.path == "/api/cf-deploy":
             n = int(self.headers.get("Content-Length", "0"))
@@ -690,13 +726,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def find_browser():
-    cands = [
-        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
-        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
-        os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
-    ]
-    return next((c for c in cands if os.path.exists(c)), None)
+    return next((c for c in chromium_candidates() if os.path.exists(c)), None)
 
 
 def open_window():
@@ -723,7 +753,10 @@ def watchdog(server):
 
 def main():
     # si existe el entorno de la app (voces), correr con ese Python
-    venv = APP_DIR / ".venv" / "Scripts" / ("pythonw.exe" if Path(sys.executable).name.lower() == "pythonw.exe" else "python.exe")
+    if IS_WIN:
+        venv = APP_DIR / ".venv" / "Scripts" / ("pythonw.exe" if Path(sys.executable).name.lower() == "pythonw.exe" else "python.exe")
+    else:
+        venv = APP_DIR / ".venv" / "bin" / "python3"
     if venv.exists() and Path(sys.executable).resolve() != venv.resolve() and not os.environ.get("TRELBY_NO_VENV"):
         os.environ["TRELBY_NO_VENV"] = "1"
         sys.exit(subprocess.call([str(venv), str(Path(__file__).resolve()), *sys.argv[1:]]))
